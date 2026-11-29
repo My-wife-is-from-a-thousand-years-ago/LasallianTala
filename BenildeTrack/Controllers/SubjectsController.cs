@@ -1,16 +1,16 @@
 using BenildeTrack.Data;
 using BenildeTrack.Models;
-using BenildeTrack.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 
 namespace BenildeTrack.Controllers;
 
-// Students pick their course once, then tick the subjects they take.
-// Picked subjects show up in the Course Panel with dropout points automatically.
-[Authorize(Roles = AppRoles.Student)]
+// Admin only: subjects and which professor teaches each one (or none yet: "Unassigned").
+// Students are put into subjects on each student's Records page.
+[Authorize(Roles = AppRoles.Admin)]
 public class SubjectsController : Controller
 {
     private readonly ApplicationDbContext _db;
@@ -24,88 +24,89 @@ public class SubjectsController : Controller
 
     public async Task<IActionResult> Index()
     {
-        var user = await _userManager.GetUserAsync(User);
-        if (user == null) return Challenge();
-
-        var model = new SubjectPickerViewModel();
-
-        // Step 1: no course yet, so show the course list.
-        if (user.CourseId == null)
-        {
-            model.Courses = await _db.Courses.OrderBy(c => c.Code).ToListAsync();
-            return View(model);
-        }
-
-        // Step 2: show the subjects of the student's course.
-        model.Course = await _db.Courses.FirstOrDefaultAsync(c => c.Id == user.CourseId);
-        model.Subjects = await _db.Subjects
+        ViewBag.StudentCounts = await _db.Enrollments
+            .GroupBy(e => e.SubjectId)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Count);
+        return View(await _db.Subjects
+            .Include(s => s.Course)
             .Include(s => s.Professor)
-            .Where(s => s.CourseId == user.CourseId)
-            .OrderBy(s => s.Code)
-            .ToListAsync();
-        model.EnrolledIds = await _db.Enrollments
-            .Where(e => e.StudentId == user.Id)
-            .Select(e => e.SubjectId)
-            .ToListAsync();
-        return View(model);
+            .OrderBy(s => s.Course!.Name).ThenBy(s => s.Code)
+            .ToListAsync());
+    }
+
+    public async Task<IActionResult> Edit(int? id)
+    {
+        var subject = id == null ? new Subject() : await _db.Subjects.FindAsync(id);
+        if (subject == null) return NotFound();
+
+        await FillDropdownsAsync();
+        return View(subject);
     }
 
     [HttpPost]
-    public async Task<IActionResult> SetCourse(int courseId)
+    public async Task<IActionResult> Edit([Bind("Id,Code,MaxPoints,CourseId,ProfessorId")] Subject subject)
     {
-        var user = await _userManager.GetUserAsync(User);
-        if (user == null) return Challenge();
+        subject.Code = (subject.Code ?? "").Trim().ToUpperInvariant();
 
-        // The course is chosen once. If it was a mistake, an admin can change it on the account page.
-        if (user.CourseId != null)
+        if (subject.Code.Length > 20) ModelState.AddModelError(nameof(Subject.Code), "Keep the code under 20 characters.");
+        if (subject.MaxPoints is < 1 or > 99) ModelState.AddModelError(nameof(Subject.MaxPoints), "The dropout limit must be between 1 and 99 points.");
+        if (!await _db.Courses.AnyAsync(c => c.Id == subject.CourseId))
+            ModelState.AddModelError(nameof(Subject.CourseId), "Pick a course from the list.");
+
+        // The professor is optional ("Unassigned"), but if one is picked it must really be a professor.
+        if (string.IsNullOrEmpty(subject.ProfessorId))
         {
-            TempData["Error"] = "Your course is already set. Ask an admin to change it.";
-            return RedirectToAction(nameof(Index));
+            subject.ProfessorId = null;
+        }
+        else
+        {
+            var professor = await _userManager.FindByIdAsync(subject.ProfessorId);
+            if (professor == null || !await _userManager.IsInRoleAsync(professor, AppRoles.Professor))
+                ModelState.AddModelError(nameof(Subject.ProfessorId), "Pick a professor from the list.");
         }
 
-        if (!await _db.Courses.AnyAsync(c => c.Id == courseId)) return NotFound();
+        if (subject.Id != 0 && !await _db.Subjects.AnyAsync(s => s.Id == subject.Id)) return NotFound();
+        if (subject.Id != 0 && await _db.Subjects.AnyAsync(s => s.Id == subject.Id && s.CourseId != subject.CourseId)
+            && await _db.Enrollments.AnyAsync(e => e.SubjectId == subject.Id))
+            ModelState.AddModelError(nameof(Subject.CourseId), "Students are enrolled. Remove them before moving the subject to another course.");
+        if (!ModelState.IsValid)
+        {
+            await FillDropdownsAsync();
+            return View(subject);
+        }
 
-        user.CourseId = courseId;
-        await _userManager.UpdateAsync(user);
+        if (subject.Id == 0) _db.Subjects.Add(subject);
+        else _db.Subjects.Update(subject);
+        await _db.SaveChangesAsync();
+
+        TempData["Message"] = "Subject saved.";
         return RedirectToAction(nameof(Index));
     }
 
     [HttpPost]
-    public async Task<IActionResult> Save(int[]? subjectIds)
+    public async Task<IActionResult> Delete(int id)
     {
-        var user = await _userManager.GetUserAsync(User);
-        if (user == null) return Challenge();
-        if (user.CourseId == null) return RedirectToAction(nameof(Index));
+        var subject = await _db.Subjects.FindAsync(id);
+        if (subject == null) return NotFound();
 
-        // Only subjects of the student's own course are allowed.
-        var allowedIds = await _db.Subjects.Where(s => s.CourseId == user.CourseId).Select(s => s.Id).ToListAsync();
-        var wanted = (subjectIds ?? Array.Empty<int>()).Distinct().Where(id => allowedIds.Contains(id)).ToList();
-
-        var current = await _db.Enrollments.Where(e => e.StudentId == user.Id).ToListAsync();
-
-        // Add the newly ticked subjects.
-        var toAdd = wanted.Where(w => current.All(e => e.SubjectId != w)).ToList();
-        foreach (var subjectId in toAdd)
+        // Deleting a subject would also delete its attendance records and excuses, so it must be empty first.
+        if (await _db.Enrollments.AnyAsync(e => e.SubjectId == id) || await _db.AttendanceRecords.AnyAsync(r => r.SubjectId == id))
         {
-            _db.Enrollments.Add(new Enrollment { StudentId = user.Id, SubjectId = subjectId });
+            TempData["Error"] = "This subject still has students or attendance records. Remove its students first.";
+            return RedirectToAction(nameof(Index));
         }
 
-        // Remove unticked subjects, unless attendance was already recorded (we keep that history).
-        int kept = 0;
-        foreach (var enrollment in current.Where(e => allowedIds.Contains(e.SubjectId) && !wanted.Contains(e.SubjectId)))
-        {
-            bool hasRecords = await _db.AttendanceRecords
-                .AnyAsync(r => r.StudentId == user.Id && r.SubjectId == enrollment.SubjectId);
-
-            if (hasRecords) kept++;
-            else _db.Enrollments.Remove(enrollment);
-        }
-
+        _db.Subjects.Remove(subject);
         await _db.SaveChangesAsync();
+        TempData["Message"] = "Subject deleted.";
+        return RedirectToAction(nameof(Index));
+    }
 
-        TempData["Message"] = kept == 0
-            ? "Subjects saved."
-            : $"Subjects saved. {kept} subject(s) already have attendance records, so ask an admin to remove them.";
-        return RedirectToAction("Index", "Dashboard");
+    private async Task FillDropdownsAsync()
+    {
+        ViewBag.Courses = new SelectList(await _db.Courses.OrderBy(c => c.Name).ToListAsync(), "Id", "Name");
+        var professors = (await _userManager.GetUsersInRoleAsync(AppRoles.Professor)).OrderBy(p => p.DisplayName);
+        ViewBag.Professors = new SelectList(professors, "Id", "DisplayName");
     }
 }

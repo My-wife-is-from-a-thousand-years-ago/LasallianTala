@@ -34,6 +34,7 @@ public class StudentsController : Controller
     {
         var student = await FindStudentAsync(id);
         if (student == null) return NotFound();
+        await _db.Entry(student).Reference(u => u.StudentProfile).Query().Include(p => p.Course).LoadAsync(); // the page shows the course
 
         var enrolled = await _db.Enrollments
             .Where(e => e.StudentId == id)
@@ -41,7 +42,9 @@ public class StudentsController : Controller
             .Select(e => e.Subject!)
             .ToListAsync();
 
-        var notEnrolled = await _db.Subjects
+        // Only subjects this student may take: majors of their own course, plus every minor subject.
+        var notEnrolled = await AllowedSubjects(id)
+            .Include(s => s.Course)
             .Where(s => !_db.Enrollments.Any(e => e.SubjectId == s.Id && e.StudentId == id))
             .OrderBy(s => s.Code)
             .ToListAsync();
@@ -70,12 +73,20 @@ public class StudentsController : Controller
         return View(model);
     }
 
+    // Major subjects belong to one course; minor subjects (course code MINOR) are open to every course.
+    private IQueryable<Subject> AllowedSubjects(string studentId)
+    {
+        var courseId = _db.StudentProfiles.Where(p => p.UserId == studentId).Select(p => p.CourseId); // none for a student without a course
+        return _db.Subjects.Where(s => s.Course!.Code == Course.MinorCode || courseId.Contains(s.CourseId));
+    }
+
     [HttpPost]
     public async Task<IActionResult> Enroll(string id, int subjectId)
     {
-        if (await FindStudentAsync(id) == null) return NotFound();
+        var student = await FindStudentAsync(id);
+        if (student == null) return NotFound();
 
-        bool subjectExists = await _db.Subjects.AnyAsync(s => s.Id == subjectId);
+        bool subjectExists = await AllowedSubjects(id).AnyAsync(s => s.Id == subjectId);
         bool alreadyIn = await _db.Enrollments.AnyAsync(e => e.StudentId == id && e.SubjectId == subjectId);
         if (subjectExists && !alreadyIn)
         {
@@ -87,14 +98,29 @@ public class StudentsController : Controller
         return RedirectToAction(nameof(Details), new { id });
     }
 
+    // Takes the student out of a subject. Their attendance records are kept and come back if they are enrolled again.
+    [HttpPost]
+    public async Task<IActionResult> Unenroll(string id, int subjectId)
+    {
+        var enrollment = await _db.Enrollments.FirstOrDefaultAsync(e => e.StudentId == id && e.SubjectId == subjectId);
+        if (enrollment == null) return NotFound();
+
+        _db.Enrollments.Remove(enrollment);
+        await _db.SaveChangesAsync();
+        TempData["Message"] = "Student removed from the subject.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
     [HttpPost]
     public async Task<IActionResult> AddViolation(string id, string title = "", string description = "")
     {
         if (await FindStudentAsync(id) == null) return NotFound();
+        title ??= ""; // an empty form field arrives as null
+        description ??= "";
 
-        if (string.IsNullOrWhiteSpace(title))
+        if (string.IsNullOrWhiteSpace(title) || title.Length > 200 || description.Length > 1000)
         {
-            TempData["Error"] = "A violation needs a title.";
+            TempData["Error"] = "A violation needs a title (up to 200 characters) and details up to 1,000 characters.";
             return RedirectToAction(nameof(Details), new { id });
         }
 

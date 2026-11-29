@@ -1,44 +1,128 @@
 @model List<AccountRow>
 @{
     ViewData["Title"] = "Dashboard";
+    var waiting = ViewBag.UnreviewedExcuses as List<ExcuseDocument>;
+
+    // Two groups, each with only the columns that apply to it (no "n/a" cells).
+    var students = Model.Where(a => a.Role == AppRoles.Student).OrderBy(a => a.User.DisplayName).ToList();
+    var staff = Model.Where(a => a.Role != AppRoles.Student).OrderBy(a => a.Role).ThenBy(a => a.User.DisplayName).ToList();
+}
+<partial name="_ManageTabs" />
+
+
+<h1 class="h3 mb-1">Accounts</h1>
+<p class="text-muted mb-4">Create accounts, then open a student's Records to put them in subjects. Courses, subjects, requirements and the handbook are in the tabs above.</p>
+
+@* Excuses stuck in subjects that have no professor: the admin reviews them. *@
+@if (waiting != null && waiting.Any())
+{
+    <div class="card border-warning shadow-sm mb-4">
+        <div class="card-header bg-warning fw-semibold">Excuses with no professor to review them (@waiting.Count)</div>
+        <div class="list-group list-group-flush">
+            @foreach (var d in waiting)
+            {
+                <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span>@d.Student?.DisplayName, @d.Subject?.Code, @d.DateSubmitted.ToString("MMM d, yyyy")</span>
+                    <a class="btn btn-sm btn-success" asp-controller="Excuses" asp-action="Review" asp-route-id="@d.Id">Review</a>
+                </div>
+            }
+        </div>
+    </div>
 }
 
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h1 class="h3 mb-0">Accounts</h1>
-    <a class="btn btn-success" asp-controller="Accounts" asp-action="Create">Create account</a>
-</div>
-
-<input data-live-filter class="form-control mb-3" placeholder="Search by name, email, role or course" autocomplete="off" />
+<input data-live-filter class="form-control mb-3" placeholder="Search by name, email, course or subject" autocomplete="off" />
 <p id="live-no-matches" class="text-muted" hidden>No matching accounts.</p>
 
-<div class="card shadow-sm">
-        <table class="table table-striped align-middle mb-0 js-live-table">
-        <thead>
-            <tr><th>Name</th><th>Email</th><th>Role</th><th>Course</th><th></th></tr>
-        </thead>
-        <tbody>
-            @foreach (var a in Model)
-            {
-                <tr>
-                    <td>@a.User.DisplayName</td>
-                    <td>@a.User.Email</td>
-                    <td><span class="badge bg-success">@a.Role</span></td>
-                    <td>@a.User.Course?.Code</td>
-                    <td class="text-end">
-                        <div class="d-flex justify-content-end gap-1">
-                            @if (a.Role == AppRoles.Student)
-                            {
-                                <a class="btn btn-sm btn-outline-success" asp-controller="Students" asp-action="Details" asp-route-id="@a.User.Id">Records</a>
-                            }
-                            <a class="btn btn-sm btn-outline-secondary" asp-controller="Accounts" asp-action="Edit" asp-route-id="@a.User.Id">Edit</a>
-                            <form method="post" asp-controller="Accounts" asp-action="Delete" asp-route-id="@a.User.Id"
-                                  onsubmit="return confirm('Delete this account? Their records are deleted with it.');">
-                                <button class="btn btn-sm btn-outline-danger">Delete</button>
-                            </form>
-                        </div>
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
+@* Students | Staff tabs. Search filters both lists. *@
+<ul class="nav nav-pills mb-3" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#students-pane" type="button" role="tab" aria-controls="students-pane" aria-selected="true">
+            Students <span class="badge text-bg-light ms-1">@students.Count</span>
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#staff-pane" type="button" role="tab" aria-controls="staff-pane" aria-selected="false">
+            Staff <span class="badge text-bg-light ms-1">@staff.Count</span>
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content">
+    @* ---------- Students ---------- *@
+    <div class="tab-pane fade show active" id="students-pane" role="tabpanel" tabindex="0">
+        <div class="d-flex justify-content-end mb-2">
+            <a class="btn btn-success" asp-controller="Accounts" asp-action="Create" asp-route-role="@AppRoles.Student">Add student</a>
+        </div>
+        <div class="card shadow-sm">
+            <div class="table-responsive">
+                <table class="table table-striped align-middle mb-0 js-live-table">
+                    <thead><tr><th>Name</th><th class="d-none d-lg-table-cell">Email</th><th>Course</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var a in students)
+                        {
+                            <tr>
+                                @* Phones: the email sits under the name so the table fits the screen. *@
+                                <td>@a.User.DisplayName<div class="small text-muted d-lg-none">@a.User.Email</div></td>
+                                <td class="d-none d-lg-table-cell">@a.User.Email</td>
+                                <td>@(a.User.StudentProfile?.Course?.Code ?? "Not set")</td>
+                                <td>
+                                    <div class="d-flex flex-wrap justify-content-end gap-1">
+                                        <a class="btn btn-sm btn-outline-success" asp-controller="Students" asp-action="Details" asp-route-id="@a.User.Id">Records</a>
+                                        <a class="btn btn-sm btn-outline-secondary" asp-controller="Accounts" asp-action="Edit" asp-route-id="@a.User.Id">Edit</a>
+                                        <form method="post" asp-controller="Accounts" asp-action="Delete" asp-route-id="@a.User.Id"
+                                              onsubmit="return confirm('Delete this student? Their records are deleted with it.');">
+                                            <button class="btn btn-sm btn-outline-danger">Delete</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    @* ---------- Staff: professors and admins ---------- *@
+    <div class="tab-pane fade" id="staff-pane" role="tabpanel" tabindex="0">
+        <div class="d-flex justify-content-end mb-2">
+            <a class="btn btn-success" asp-controller="Accounts" asp-action="Create" asp-route-role="@AppRoles.Professor">Add staff</a>
+        </div>
+        <div class="card shadow-sm">
+            <div class="table-responsive">
+                <table class="table table-striped align-middle mb-0 js-live-table">
+                    <thead><tr><th>Name</th><th class="d-none d-lg-table-cell">Email</th><th>Role</th><th>Teaches</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var a in staff)
+                        {
+                            <tr>
+                                <td>@a.User.DisplayName<div class="small text-muted d-lg-none">@a.User.Email</div></td>
+                                <td class="d-none d-lg-table-cell">@a.User.Email</td>
+                                <td><span class="badge bg-success">@a.Role</span></td>
+                                <td>
+                                    @if (a.SubjectCodes.Any())
+                                    {
+                                        @string.Join(", ", a.SubjectCodes)
+                                    }
+                                    else if (a.Role == AppRoles.Professor)
+                                    {
+                                        <span class="text-muted">No subjects yet</span>
+                                    }
+                                </td>
+                                <td>
+                                    <div class="d-flex flex-wrap justify-content-end gap-1">
+                                        <a class="btn btn-sm btn-outline-secondary" asp-controller="Accounts" asp-action="Edit" asp-route-id="@a.User.Id">Edit</a>
+                                        <form method="post" asp-controller="Accounts" asp-action="Delete" asp-route-id="@a.User.Id"
+                                              onsubmit="return confirm('Delete this account? A professor\'s subjects stay on record as unassigned.');">
+                                            <button class="btn btn-sm btn-outline-danger">Delete</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
 </div>

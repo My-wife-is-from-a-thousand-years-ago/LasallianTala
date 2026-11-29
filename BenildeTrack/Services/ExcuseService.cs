@@ -32,21 +32,46 @@ public class ExcuseService
             .ToListAsync();
     }
 
-    public Task<List<ExcuseDocument>> GetForStudentAsync(string studentId, int take)
+    // Newest first, with the dates each excuse covers (shown when the student expands it).
+    public Task<List<ExcuseDocument>> GetForStudentAsync(string studentId)
     {
         return _db.ExcuseDocuments
             .Include(d => d.Subject)
+            .Include(d => d.AttendanceRecords)
             .Where(d => d.StudentId == studentId)
             .OrderByDescending(d => d.DateSubmitted)
-            .Take(take)
             .ToListAsync();
+    }
+
+    // A student removes their own excuse. Pending ones are withdrawn (the dates can be excused again);
+    // rejected ones are just cleared away. Accepted excuses stay: they are what keeps those dates from counting.
+    public async Task<string?> RemoveAsync(int id, string studentId)
+    {
+        var doc = await _db.ExcuseDocuments
+            .Include(d => d.AttendanceRecords)
+            .FirstOrDefaultAsync(d => d.Id == id && d.StudentId == studentId);
+        if (doc == null) return "That excuse can't be removed.";
+        if (doc.Status == ExcuseStatus.Accepted) return "Accepted excuses stay on your record.";
+
+        // Unlink the dates first, so they show up as excusable again.
+        doc.AttendanceRecords.Clear();
+        _db.ExcuseDocuments.Remove(doc);
+        await _db.SaveChangesAsync();
+
+        _files.Delete(doc.PictureFileName);
+        _files.Delete(doc.SignatureFileName);
+        return null;
     }
 
     public async Task<string?> SubmitAsync(
         string studentId, int subjectId, string reason, IFormFile? picture, string? signatureData, int[]? recordIds)
     {
-        reason = reason.Trim();
+        reason = (reason ?? "").Trim(); // an empty form field arrives as null
         if (reason.Length == 0 || reason.Length > 200) return "Write a short reason (up to 200 characters).";
+
+        // Someone has to review it: a subject without a professor cannot take excuses yet.
+        if (!await _db.Subjects.AnyAsync(s => s.Id == subjectId && s.ProfessorId != null))
+            return "This subject has no professor yet, so nobody can review an excuse. Ask your admin.";
 
         var ids = (recordIds ?? Array.Empty<int>()).Distinct().ToList();
         if (ids.Count == 0) return "Pick at least one date to excuse.";
@@ -107,19 +132,30 @@ public class ExcuseService
             .ToListAsync();
     }
 
-    // Only returns the excuse if it belongs to one of THIS professor's subjects.
-    public Task<ExcuseDocument?> GetForReviewAsync(int id, string professorId)
+    // Excuses left waiting in a subject that lost its professor. The admin reviews these.
+    public Task<List<ExcuseDocument>> GetPendingWithoutProfessorAsync()
+    {
+        return _db.ExcuseDocuments
+            .Include(d => d.Student)
+            .Include(d => d.Subject)
+            .Where(d => d.Status == ExcuseStatus.Pending && d.Subject!.ProfessorId == null)
+            .OrderBy(d => d.DateSubmitted)
+            .ToListAsync();
+    }
+
+    // Returns the excuse only for that subject's professor, or for an admin.
+    public Task<ExcuseDocument?> GetForReviewAsync(int id, string userId, bool isAdmin)
     {
         return _db.ExcuseDocuments
             .Include(d => d.Student)
             .Include(d => d.Subject)
             .Include(d => d.AttendanceRecords)
-            .FirstOrDefaultAsync(d => d.Id == id && d.Subject!.ProfessorId == professorId);
+            .FirstOrDefaultAsync(d => d.Id == id && (isAdmin || d.Subject!.ProfessorId == userId));
     }
 
-    public async Task<string?> DecideAsync(int id, string professorId, bool accept, string? remarks)
+    public async Task<string?> DecideAsync(int id, string userId, bool isAdmin, bool accept, string? remarks)
     {
-        var doc = await GetForReviewAsync(id, professorId);
+        var doc = await GetForReviewAsync(id, userId, isAdmin);
         if (doc == null || doc.Status != ExcuseStatus.Pending) return "That excuse can't be reviewed.";
         if (!accept && string.IsNullOrWhiteSpace(remarks)) return "Please add remarks when rejecting.";
 
@@ -132,15 +168,15 @@ public class ExcuseService
 
     // ---------- File access ----------
 
-    // Excuses can contain medical papers, so only the student who sent it and that subject's professor may open them.
-    public async Task<ExcuseDocument?> GetForFileAsync(int id, string userId)
+    // Excuses can contain medical papers, so only the student who sent it, that subject's professor, or an admin may open them.
+    public async Task<ExcuseDocument?> GetForFileAsync(int id, string userId, bool isAdmin)
     {
         var doc = await _db.ExcuseDocuments
             .Include(d => d.Subject)
             .FirstOrDefaultAsync(d => d.Id == id);
 
         if (doc == null) return null;
-        bool allowed = doc.StudentId == userId || doc.Subject!.ProfessorId == userId;
+        bool allowed = isAdmin || doc.StudentId == userId || doc.Subject!.ProfessorId == userId;
         return allowed ? doc : null;
     }
 }

@@ -39,7 +39,7 @@ public class ProfileController : Controller
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return Challenge();
 
-        fullName = fullName.Trim();
+        fullName = (fullName ?? "").Trim(); // an empty form field arrives as null
         if (fullName.Length == 0 || fullName.Length > 100)
         {
             TempData["Error"] = "Name must be between 1 and 100 characters.";

@@ -1,0 +1,41 @@
+@model List<Course>
+@{
+    ViewData["Title"] = "Courses";
+    var subjectCounts = (Dictionary<int, int>)ViewBag.SubjectCounts;
+}
+<partial name="_ManageTabs" />
+
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">Courses</h1>
+    <a class="btn btn-success" asp-action="Edit">Add course</a>
+</div>
+
+<input data-live-filter class="form-control mb-3" placeholder="Search courses" autocomplete="off" />
+<p id="live-no-matches" class="text-muted" hidden>No matching courses.</p>
+
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-striped align-middle mb-0 js-live-table">
+            <thead><tr><th>Code</th><th>Name</th><th>Subjects</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var c in Model)
+                {
+                    <tr>
+                        <td>@c.Code</td>
+                        <td>@c.Name</td>
+                        <td>@subjectCounts.GetValueOrDefault(c.Id)</td>
+                        <td>
+                            <div class="d-flex justify-content-end gap-1">
+                                <a class="btn btn-sm btn-outline-secondary" asp-action="Edit" asp-route-id="@c.Id">Edit</a>
+                                <form method="post" asp-action="Delete" asp-route-id="@c.Id" onsubmit="return confirm('Delete this course?');">
+                                    <button class="btn btn-sm btn-outline-danger">Delete</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

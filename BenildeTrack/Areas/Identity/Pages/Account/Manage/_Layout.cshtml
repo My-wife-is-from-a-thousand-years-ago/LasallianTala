@@ -1,0 +1,28 @@
+@* Our look for the built-in "Manage your account" pages: menu card on the left, page card on the right.
+   The green buttons and menu come from the theme in Views/Shared/_Layout.cshtml. *@
+@{
+    Layout = "/Views/Shared/_Layout.cshtml";
+}
+
+<h1 class="h3 mb-4">Account settings</h1>
+
+<div class="row g-4">
+    <div class="col-lg-3">
+        <div class="card shadow-sm">
+            <div class="card-body p-2">
+                <partial name="_ManageNav" />
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-9">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                @RenderBody()
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @RenderSection("Scripts", required: false)
+}

@@ -1,0 +1,26 @@
+@model Requirement
+@{
+    bool isNew = Model.Id == 0;
+    ViewData["Title"] = isNew ? "Add requirement" : "Edit requirement";
+}
+
+<h1 class="h3 mb-4">@ViewData["Title"]</h1>
+
+<form method="post" asp-action="Edit" class="card shadow-sm col-lg-6">
+    <div class="card-body">
+        <div asp-validation-summary="All" class="text-danger small"></div>
+        <input type="hidden" asp-for="Id" />
+
+        <label asp-for="Kind" class="form-label">Type</label>
+        <select asp-for="Kind" class="form-select mb-3" asp-items="Html.GetEnumSelectList<RequirementKind>()"></select>
+
+        <label asp-for="Name" class="form-label">Name</label>
+        <input asp-for="Name" class="form-control mb-3" maxlength="100" placeholder="For example: Benire 3" required />
+
+        <label asp-for="Guide" class="form-label">Guide (what the student should do)</label>
+        <input asp-for="Guide" class="form-control mb-4" maxlength="300" placeholder="For example: Complete MARFRET subject" required />
+
+        <button class="btn btn-success">Save requirement</button>
+        <a class="btn btn-link link-success" asp-action="Index">Cancel</a>
+    </div>
+</form>

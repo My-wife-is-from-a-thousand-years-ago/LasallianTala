@@ -1,0 +1,23 @@
+@model Course
+@{
+    bool isNew = Model.Id == 0;
+    ViewData["Title"] = isNew ? "Add course" : "Edit course";
+}
+
+<h1 class="h3 mb-4">@ViewData["Title"]</h1>
+
+<form method="post" asp-action="Edit" class="card shadow-sm col-lg-6">
+    <div class="card-body">
+        <div asp-validation-summary="All" class="text-danger small"></div>
+        <input type="hidden" asp-for="Id" />
+
+        <label asp-for="Code" class="form-label">Code</label>
+        <input asp-for="Code" class="form-control mb-3" maxlength="20" placeholder="For example: BSIS" required />
+
+        <label asp-for="Name" class="form-label">Name</label>
+        <input asp-for="Name" class="form-control mb-4" maxlength="100" placeholder="For example: Information Systems" required />
+
+        <button class="btn btn-success">Save course</button>
+        <a class="btn btn-link link-success" asp-action="Index">Cancel</a>
+    </div>
+</form>

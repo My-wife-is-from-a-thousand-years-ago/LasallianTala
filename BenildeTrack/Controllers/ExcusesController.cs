@@ -53,22 +53,33 @@ public class ExcusesController : Controller
         return RedirectToAction("Index", "Dashboard");
     }
 
-    // ---------- Professor ----------
+    [Authorize(Roles = AppRoles.Student)]
+    [HttpPost]
+    public async Task<IActionResult> Remove(int id)
+    {
+        var error = await _excuses.RemoveAsync(id, _userManager.GetUserId(User)!);
+        TempData[error == null ? "Message" : "Error"] = error ?? "Excuse removed.";
+        return RedirectToAction("Index", "Dashboard");
+    }
 
-    [Authorize(Roles = AppRoles.Professor)]
+    // ---------- Professor (or admin, for subjects that have no professor) ----------
+
+    private bool IsAdmin => User.IsInRole(AppRoles.Admin);
+
+    [Authorize(Roles = AppRoles.Professor + "," + AppRoles.Admin)]
     public async Task<IActionResult> Review(int id)
     {
-        var doc = await _excuses.GetForReviewAsync(id, _userManager.GetUserId(User)!);
+        var doc = await _excuses.GetForReviewAsync(id, _userManager.GetUserId(User)!, IsAdmin);
         if (doc == null) return NotFound();
 
         return View(doc);
     }
 
-    [Authorize(Roles = AppRoles.Professor)]
+    [Authorize(Roles = AppRoles.Professor + "," + AppRoles.Admin)]
     [HttpPost]
     public async Task<IActionResult> Decide(int id, bool accept, string? remarks)
     {
-        var error = await _excuses.DecideAsync(id, _userManager.GetUserId(User)!, accept, remarks);
+        var error = await _excuses.DecideAsync(id, _userManager.GetUserId(User)!, IsAdmin, accept, remarks);
 
         if (error != null)
         {
@@ -80,17 +91,17 @@ public class ExcusesController : Controller
         return RedirectToAction("Index", "Dashboard");
     }
 
-    // ---------- Files (student who sent it, or that subject's professor) ----------
+    // ---------- Files (student who sent it, that subject's professor, or an admin) ----------
 
     public async Task<IActionResult> Picture(int id)
     {
-        var doc = await _excuses.GetForFileAsync(id, _userManager.GetUserId(User)!);
+        var doc = await _excuses.GetForFileAsync(id, _userManager.GetUserId(User)!, IsAdmin);
         return ServeFile(doc?.PictureFileName);
     }
 
     public async Task<IActionResult> Signature(int id)
     {
-        var doc = await _excuses.GetForFileAsync(id, _userManager.GetUserId(User)!);
+        var doc = await _excuses.GetForFileAsync(id, _userManager.GetUserId(User)!, IsAdmin);
         return ServeFile(doc?.SignatureFileName);
     }
 

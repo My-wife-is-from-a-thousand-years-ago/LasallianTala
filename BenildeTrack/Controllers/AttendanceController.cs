@@ -59,9 +59,10 @@ public class AttendanceController : Controller
         var subject = await MySubjectAsync(subjectId);
         if (subject == null) return NotFound();
 
-        if (date == default)
+        if (!Enum.IsDefined(type)) return BadRequest();
+        if (date == default || date.Date > DateTime.Today)
         {
-            TempData["Error"] = "Pick a date.";
+            TempData["Error"] = "Pick a date that isn't in the future.";
             return RedirectToAction(nameof(Index), new { subjectId });
         }
 

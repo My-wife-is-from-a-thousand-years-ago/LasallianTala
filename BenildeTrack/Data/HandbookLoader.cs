@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BenildeTrack.Data;
 
-// Keeps the HandbookSections table in sync with Data/handbook.json on every startup.
-// The JSON file is the source of truth: to change what Tala knows, edit the file and restart the app.
+// Fills an EMPTY HandbookSections table from Data/handbook.json (first run only).
+// After that, admins edit the handbook in the app (Handbook page), and those edits are kept.
 public static class HandbookLoader
 {
     private class Entry
@@ -16,8 +16,10 @@ public static class HandbookLoader
         public string Text { get; set; } = "";
     }
 
-    public static async Task SyncAsync(ApplicationDbContext db, string contentRoot, ILogger logger)
+    public static async Task SeedAsync(ApplicationDbContext db, string contentRoot, ILogger logger)
     {
+        if (await db.HandbookSections.AnyAsync()) return; // already filled: never overwrite admin edits
+
         var path = Path.Combine(contentRoot, "Data", "handbook.json");
         if (!File.Exists(path))
         {
@@ -40,30 +42,9 @@ public static class HandbookLoader
 
         if (entries == null || entries.Count == 0) return;
 
-        var existing = await db.HandbookSections.ToListAsync();
-
-        foreach (var entry in entries.Where(e => e.Number != ""))
-        {
-            var row = existing.FirstOrDefault(s => s.Number == entry.Number);
-            if (row == null)
-            {
-                db.HandbookSections.Add(new HandbookSection
-                {
-                    Number = entry.Number, Title = entry.Title, Keywords = entry.Keywords, Text = entry.Text
-                });
-            }
-            else
-            {
-                row.Title = entry.Title;
-                row.Keywords = entry.Keywords;
-                row.Text = entry.Text;
-            }
-        }
-
-        // Sections removed from the file (like the old placeholders) are removed from the database too.
-        var numbersInFile = entries.Select(e => e.Number).ToHashSet();
-        db.HandbookSections.RemoveRange(existing.Where(s => !numbersInFile.Contains(s.Number)));
-
+        db.HandbookSections.AddRange(entries
+            .Where(e => e.Number != "")
+            .Select(e => new HandbookSection { Number = e.Number, Title = e.Title, Keywords = e.Keywords, Text = e.Text }));
         await db.SaveChangesAsync();
     }
 }

@@ -3,21 +3,23 @@
 }
 
 <div class="row justify-content-center">
-    <div class="col-12 col-xl-9">
+    @* Once the chat starts, tala.js makes this column full height so the question box sits at the bottom of the screen. *@
+    <div id="tala" class="col-12 col-xl-9 d-flex flex-column">
 
         <div id="hello" class="text-center my-5 py-5">
             <h1 class="display-5 fw-semibold text-success">Meet Tala!</h1>
             <p class="lead text-muted">Ask me anything school-related!</p>
         </div>
 
-        <div id="chat" class="vstack gap-3 mb-4"></div>
+        <div id="chat" class="vstack gap-3 mb-4 flex-grow-1"></div>
 
         @* Stays at the bottom of the screen while the chat grows. *@
-        <form id="ask-form" class="position-sticky bottom-0 bg-light py-3" data-url="@Url.Action("Ask", "Tala")">
+        <form id="ask-form" class="position-sticky bottom-0 bg-light py-3 mt-auto"
+              data-url="@Url.Action("Ask", "Tala")" data-handbook="@Url.Action("Index", "Handbook")">
             @Html.AntiForgeryToken()
             <div class="input-group input-group-lg">
-                <input id="question" type="text" class="form-control" maxlength="300" autocomplete="off"
-                       placeholder="Try: does shouting in class count as a violation?" />
+                <input id="question" type="text" class="form-control" maxlength="300" autocomplete="off" value="@ViewBag.Question"
+                       placeholder="What's up? Ask me about a rule or your absences" />
                 <button type="submit" class="btn btn-success">Send</button>
             </div>
         </form>

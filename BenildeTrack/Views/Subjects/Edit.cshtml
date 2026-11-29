@@ -1,0 +1,33 @@
+@model Subject
+@{
+    bool isNew = Model.Id == 0;
+    ViewData["Title"] = isNew ? "Add subject" : "Edit subject";
+}
+
+<h1 class="h3 mb-4">@ViewData["Title"]</h1>
+
+<form method="post" asp-action="Edit" class="card shadow-sm col-lg-6">
+    <div class="card-body">
+        <div asp-validation-summary="All" class="text-danger small"></div>
+        <input type="hidden" asp-for="Id" />
+
+        <label asp-for="Code" class="form-label">Code</label>
+        <input asp-for="Code" class="form-control mb-3" maxlength="20" placeholder="MARFRET" required />
+
+        <label asp-for="CourseId" class="form-label">Course</label>
+        <select asp-for="CourseId" class="form-select" asp-items="ViewBag.Courses"></select>
+        <div class="form-text mb-3">Pick "Minor subjects (all courses)" for subjects any course can take, like PE or religion.</div>
+
+        <label asp-for="ProfessorId" class="form-label">Professor</label>
+        <select asp-for="ProfessorId" class="form-select mb-3" asp-items="ViewBag.Professors">
+            <option value="">Unassigned (no professor yet)</option>
+        </select>
+
+        <label asp-for="MaxPoints" class="form-label">Dropout limit (points)</label>
+        <input asp-for="MaxPoints" type="number" class="form-control" min="1" max="99" required />
+        <div class="form-text mb-4">Usually 9 or 18 points.</div>
+
+        <button class="btn btn-success">Save subject</button>
+        <a class="btn btn-link link-success" asp-action="Index">Cancel</a>
+    </div>
+</form>

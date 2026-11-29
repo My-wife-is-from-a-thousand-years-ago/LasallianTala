@@ -4,6 +4,7 @@ using BenildeTrack.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace BenildeTrack.Controllers;
 
@@ -20,13 +21,16 @@ public class TalaController : Controller
         _tala = tala;
     }
 
-    public IActionResult Index()
+    // ?q= fills in the question box (used by "Ask Tala" links on the dashboard). The person still presses Send.
+    public IActionResult Index(string? q)
     {
+        ViewBag.Question = q?.Length > 300 ? q[..300] : q;
         return View();
     }
 
     // The chat box calls this with fetch() and shows the JSON it gets back.
     [HttpPost]
+    [EnableRateLimiting("tala")] // 10 questions per minute per user (see Program.cs)
     public async Task<IActionResult> Ask([FromBody] TalaRequest? request)
     {
         if (request == null || string.IsNullOrWhiteSpace(request.Question) || request.Question.Length > 300)

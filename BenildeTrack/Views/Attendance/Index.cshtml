@@ -5,7 +5,7 @@
     var students = Model.Roster.Select(r => r.Student).ToList();
 }
 
-<h1 class="h3 mb-4">@Model.Subject.Code - @Model.Subject.Name</h1>
+<h1 class="h3 mb-4">@Model.Subject.Code</h1>
 
 <div class="card shadow-sm mb-4">
     <div class="card-header bg-success text-white fw-semibold">Record absence or late</div>
@@ -33,10 +33,10 @@
 
 <div class="card shadow-sm mb-4">
     <div class="card-header bg-success text-white fw-semibold">Class roster</div>
-    <table class="table table-striped align-middle mb-0">
+    <div class="table-responsive"><table class="table table-striped align-middle mb-0">
         <thead><tr><th>Student</th><th>Absences</th><th>Lates</th><th>Dropout points</th></tr></thead>
         <tbody>
-            @foreach (var r in Model.Roster)
+            @foreach (var r in Model.Roster.OrderByDescending(x => x.Points))
             {
                 var color = SubjectPoints.ColorOf(SubjectPoints.PercentOf(r.Points, Model.Subject.MaxPoints));
                 <tr>
@@ -47,7 +47,7 @@
                 </tr>
             }
         </tbody>
-    </table>
+    </table></div>
 </div>
 
 <div class="card shadow-sm">
@@ -58,7 +58,7 @@
     }
     else
     {
-        <table class="table table-striped align-middle mb-0">
+        <div class="table-responsive"><table class="table table-striped align-middle mb-0">
             <thead><tr><th>Date</th><th>Student</th><th>Type</th><th></th></tr></thead>
             <tbody>
                 @foreach (var r in Model.Recent)
@@ -77,7 +77,7 @@
                     </tr>
                 }
             </tbody>
-        </table>
+        </table></div>
     }
 </div>
 

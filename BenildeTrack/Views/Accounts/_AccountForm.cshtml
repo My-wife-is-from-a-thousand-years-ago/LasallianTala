@@ -22,10 +22,11 @@
     <select asp-for="Role" class="form-select" asp-items="@(new SelectList(AppRoles.All))"></select>
 </div>
 
-<div class="mb-3">
-    <label asp-for="CourseId" class="form-label">Course (students only)</label>
+@* Only students have a course, so this field hides itself for professors and admins. *@
+<div class="mb-3" id="course-field">
+    <label asp-for="CourseId" class="form-label">Course</label>
     <select asp-for="CourseId" class="form-select" asp-items="@(new SelectList(Model.Courses, "Id", "Name"))">
-        <option value="">(none)</option>
+        <option value="">Pick a course</option>
     </select>
 </div>
 
@@ -33,3 +34,23 @@
     <label asp-for="Password" class="form-label">@(isEdit ? "New password (leave empty to keep the current one)" : "Password")</label>
     <input asp-for="Password" class="form-control" autocomplete="new-password" />
 </div>
+
+<div class="mb-3">
+    <label asp-for="ConfirmPassword" class="form-label">@(isEdit ? "Confirm new password" : "Confirm password")</label>
+    <input asp-for="ConfirmPassword" class="form-control" autocomplete="new-password" />
+    <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
+</div>
+
+<script>
+    (function () {
+        const role = document.getElementById("Role");
+        const field = document.getElementById("course-field");
+        function update() {
+            const isStudent = role.value === "@AppRoles.Student";
+            field.hidden = !isStudent;
+            if (!isStudent) field.querySelector("select").value = ""; // professors and admins never keep a course
+        }
+        role.addEventListener("change", update);
+        update();
+    })();
+</script>

@@ -44,9 +44,6 @@ public class TalaService
         "any", "many", "open", "list", "show", "check", "unresolved", "pending", "current", "have", "has", "status"
     };
 
-    // Below this size the WHOLE handbook is sent to Gemini (no guessing which sections matter).
-    private const int WholeHandbookLimit = 120000;
-
     public async Task<TalaReply> AskAsync(string userId, bool isStudent, string question)
     {
         // Only students have records. Professors and admins get handbook answers.
@@ -73,13 +70,15 @@ public class TalaService
             // "Is lending my ID a violation?" -> falls through to the handbook.
             if (aboutMe && mentionsViolation && words.Overlaps(RecordCues) && !ruleQuestion)
                 return await AnswerViolationsAsync(userId);
-            if (aboutMe && words.Contains("violations") && words.Overlaps(new[] { "my", "mine" }) && !ruleQuestion)
+            // "What are my violations?" has no record cue word, so catch "my violations" here.
+            if (words.Contains("violations") && words.Overlaps(new[] { "my", "mine" }) && !ruleQuestion)
                 return await AnswerViolationsAsync(userId);
 
-            if (words.Overlaps(new[] { "clearance", "clearances" }))
+            // "What clearances am I missing?" -> their list. "What is the library clearance policy?" -> the handbook.
+            if (aboutMe && !ruleQuestion && words.Overlaps(new[] { "clearance", "clearances" }))
                 return await AnswerMissingAsync(userId, RequirementKind.Clearance, "clearances");
 
-            if (words.Overlaps(new[] { "objective", "objectives", "benire", "bawc" }))
+            if (aboutMe && !ruleQuestion && words.Overlaps(new[] { "objective", "objectives", "benire", "bawc" }))
                 return await AnswerMissingAsync(userId, RequirementKind.Objective, "objectives");
         }
 
@@ -90,10 +89,10 @@ public class TalaService
     {
         var subjects = await _standing.GetSubjectPointsAsync(studentId);
         if (subjects.Count == 0)
-            return new TalaReply { Answer = "You haven't picked any subjects yet. Use Manage subjects on your dashboard." };
+            return new TalaReply { Answer = "You aren't enrolled in any subjects yet. Your admin assigns them." };
 
         var lines = subjects.Select(s =>
-            $"{s.Subject.Name}: {s.Points} of {s.Subject.MaxPoints} dropout points " +
+            $"{s.Subject.Code}: {s.Points} of {s.Subject.MaxPoints} dropout points " +
             $"({s.Absences} absence(s), {s.Lates} late(s)). {s.PointsLeft} points left.");
 
         return new TalaReply
@@ -128,22 +127,9 @@ public class TalaService
         // Free C# keyword search. Also used for the fallback when Gemini is unavailable.
         var matches = (await _handbook.SearchAsync(question)).Take(4).ToList();
 
-        var all = await _handbook.GetAllAsync();
-        var totalSize = all.Sum(s => s.Text.Length + s.Title.Length);
-
-        List<HandbookSection> context;
-        if (all.Count > 0 && totalSize <= WholeHandbookLimit)
-        {
-            // Small handbook: let Gemini read all of it. Keyword search is a bad judge of
-            // "does a short skirt break the dress code?", Gemini is a good one.
-            context = all;
-        }
-        else
-        {
-            // Big handbook: combine the keyword matches with sections Gemini picks from the title list.
-            var picked = await PickSectionsAsync(question, all);
-            context = matches.Concat(picked).DistinctBy(s => s.Number).Take(6).ToList();
-        }
+        // Gemini reads the WHOLE handbook (about 85 KB, well within its limit). Keyword search is a bad judge of
+        // "does a short skirt break the dress code?", Gemini is a good one.
+        var context = await _handbook.GetAllAsync();
 
         if (context.Count > 0)
         {
@@ -200,28 +186,6 @@ public class TalaService
                      "\n\nThis is a handbook search, not an official ruling.",
             Sources = matches.Select(s => $"{s.Number} - {s.Title}").ToList()
         };
-    }
-
-    // Sends only "number | title | keywords" lines and asks which sections might answer.
-    // Only used when the handbook is too big to send whole.
-    private async Task<List<HandbookSection>> PickSectionsAsync(string question, List<HandbookSection> all)
-    {
-        if (all.Count == 0) return new List<HandbookSection>();
-
-        var index = string.Join("\n", all.Select(s => $"{s.Number} | {s.Title} | {s.Keywords}"));
-        var systemPrompt =
-            "You match a student's question or situation to handbook sections. The student may describe what they did " +
-            "instead of naming a rule, so think about which rules that behavior could break. " +
-            "Reply with up to 4 section numbers separated by commas, or NONE. Reply with the numbers only, no other text.";
-        var reply = await _gemini.AskAsync(systemPrompt, $"SECTIONS:\n{index}\n\nSTUDENT'S QUESTION:\n{question}");
-        if (reply == null) return new List<HandbookSection>();
-
-        var numbers = reply
-            .Split(new[] { ',', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(n => n.Trim('[', ']', ' ').TrimEnd('.'))
-            .ToHashSet();
-
-        return all.Where(s => numbers.Contains(s.Number)).Take(4).ToList();
     }
 
     private static string Shorten(string text, int max)

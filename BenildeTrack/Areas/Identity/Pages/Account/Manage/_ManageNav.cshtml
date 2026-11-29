@@ -1,0 +1,11 @@
+@* Our account-settings menu. It replaces the built-in one, which also listed phone number, email and personal data:
+   nothing in this app uses a phone number, email changes need an email sender the app does not have,
+   and deleting an account is the admin's job (Accounts page). *@
+@{
+    var page = ViewContext.RouteData.Values["page"]?.ToString() ?? "";
+    string Item(string name) => "nav-link" + (page.EndsWith("/" + name) ? " active" : "");
+}
+<ul class="nav nav-pills flex-column">
+    <li class="nav-item"><a class="@(Item("ChangePassword"))" asp-page="./ChangePassword">Password</a></li>
+    <li class="nav-item"><a class="@(Item("TwoFactorAuthentication"))" asp-page="./TwoFactorAuthentication">Two-factor authentication</a></li>
+</ul>

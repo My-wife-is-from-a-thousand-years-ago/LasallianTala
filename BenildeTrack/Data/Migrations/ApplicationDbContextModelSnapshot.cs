@@ -29,9 +29,6 @@ namespace BenildeTrack.Data.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("TEXT");
 
-                    b.Property<int?>("CourseId")
-                        .HasColumnType("INTEGER");
-
                     b.Property<string>("Email")
                         .HasMaxLength(256)
                         .HasColumnType("TEXT");
@@ -77,8 +74,6 @@ namespace BenildeTrack.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("CourseId");
 
                     b.HasIndex("NormalizedEmail")
                         .HasDatabaseName("EmailIndex");
@@ -282,6 +277,21 @@ namespace BenildeTrack.Data.Migrations
                     b.ToTable("Requirements");
                 });
 
+            modelBuilder.Entity("BenildeTrack.Models.StudentProfile", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CourseId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("CourseId");
+
+                    b.ToTable("StudentProfiles");
+                });
+
             modelBuilder.Entity("BenildeTrack.Models.Subject", b =>
                 {
                     b.Property<int>("Id")
@@ -298,12 +308,7 @@ namespace BenildeTrack.Data.Migrations
                     b.Property<int>("MaxPoints")
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
                     b.Property<string>("ProfessorId")
-                        .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
@@ -478,15 +483,6 @@ namespace BenildeTrack.Data.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
-            modelBuilder.Entity("BenildeTrack.Models.ApplicationUser", b =>
-                {
-                    b.HasOne("BenildeTrack.Models.Course", "Course")
-                        .WithMany()
-                        .HasForeignKey("CourseId");
-
-                    b.Navigation("Course");
-                });
-
             modelBuilder.Entity("BenildeTrack.Models.AttendanceRecord", b =>
                 {
                     b.HasOne("BenildeTrack.Models.ExcuseDocument", "ExcuseDocument")
@@ -569,6 +565,25 @@ namespace BenildeTrack.Data.Migrations
                     b.Navigation("Subject");
                 });
 
+            modelBuilder.Entity("BenildeTrack.Models.StudentProfile", b =>
+                {
+                    b.HasOne("BenildeTrack.Models.Course", "Course")
+                        .WithMany()
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BenildeTrack.Models.ApplicationUser", "User")
+                        .WithOne("StudentProfile")
+                        .HasForeignKey("BenildeTrack.Models.StudentProfile", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Course");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("BenildeTrack.Models.Subject", b =>
                 {
                     b.HasOne("BenildeTrack.Models.Course", "Course")
@@ -580,8 +595,7 @@ namespace BenildeTrack.Data.Migrations
                     b.HasOne("BenildeTrack.Models.ApplicationUser", "Professor")
                         .WithMany()
                         .HasForeignKey("ProfessorId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Course");
 
@@ -648,6 +662,11 @@ namespace BenildeTrack.Data.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("BenildeTrack.Models.ApplicationUser", b =>
+                {
+                    b.Navigation("StudentProfile");
                 });
 
             modelBuilder.Entity("BenildeTrack.Models.ExcuseDocument", b =>

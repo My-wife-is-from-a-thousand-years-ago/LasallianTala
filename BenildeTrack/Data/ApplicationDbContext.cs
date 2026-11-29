@@ -10,6 +10,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : base(options) { }
 
     public DbSet<Course> Courses => Set<Course>();
+    public DbSet<StudentProfile> StudentProfiles => Set<StudentProfile>();
     public DbSet<Subject> Subjects => Set<Subject>();
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
@@ -29,11 +30,25 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<CompletedRequirement>().HasIndex(c => new { c.StudentId, c.RequirementId }).IsUnique();
         builder.Entity<AttendanceRecord>().HasIndex(a => new { a.StudentId, a.SubjectId, a.Date }).IsUnique();
 
-        // Deleting a professor must never silently delete their subjects and every attendance record.
+        // Deleting a professor keeps their subjects (and every attendance record): the subject just becomes unassigned.
         builder.Entity<Subject>()
             .HasOne(s => s.Professor)
             .WithMany()
             .HasForeignKey(s => s.ProfessorId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.SetNull);
+
+        // One profile per student. Deleting the account deletes the profile; a course with students cannot be deleted.
+        builder.Entity<StudentProfile>(profile =>
+        {
+            profile.HasKey(p => p.UserId);
+            profile.HasOne(p => p.User)
+                .WithOne(u => u.StudentProfile)
+                .HasForeignKey<StudentProfile>(p => p.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            profile.HasOne(p => p.Course)
+                .WithMany()
+                .HasForeignKey(p => p.CourseId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
     }
 }

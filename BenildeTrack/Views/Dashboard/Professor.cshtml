@@ -3,7 +3,8 @@
     ViewData["Title"] = "Dashboard";
 }
 
-<h1 class="h3 mb-4">Dashboard</h1>
+<h1 class="h3 mb-1">Dashboard</h1>
+<p class="text-muted mb-4">Students closest to their dropout limit are listed first. Review excuses before recording new absences.</p>
 
 <input data-live-filter class="form-control mb-4" placeholder="Search students" autocomplete="off" />
 <p id="live-no-matches" class="text-muted" hidden>No matching students.</p>
@@ -16,7 +17,7 @@
         <div class="list-group list-group-flush">
             @foreach (var d in Model.PendingExcuses)
             {
-                <div class="list-group-item d-flex justify-content-between align-items-center">
+                <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <span>@d.Student?.DisplayName, @d.Subject?.Code, @d.DateSubmitted.ToString("MMM d, yyyy")</span>
                     <a class="btn btn-sm btn-success" asp-controller="Excuses" asp-action="Review" asp-route-id="@d.Id">Review</a>
                 </div>
@@ -34,8 +35,8 @@
 @foreach (var roster in Model.Subjects)
 {
     <div class="card shadow-sm mb-4">
-        <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
-            <span class="fw-semibold">@roster.Subject.Code - @roster.Subject.Name (limit @roster.Subject.MaxPoints pts)</span>
+        <div class="card-header bg-success text-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="fw-semibold">@roster.Subject.Code (limit @roster.Subject.MaxPoints pts)</span>
             <a class="btn btn-sm btn-light" asp-controller="Attendance" asp-action="Index" asp-route-subjectId="@roster.Subject.Id">Record attendance</a>
         </div>
 
@@ -45,10 +46,11 @@
         }
         else
         {
-                        <table class="table table-striped align-middle mb-0 js-live-table">
+            <div class="table-responsive">
+            <table class="table table-striped align-middle mb-0 js-live-table">
                 <thead><tr><th>Student</th><th>Absences</th><th>Lates</th><th>Dropout points</th></tr></thead>
                 <tbody>
-                    @foreach (var row in roster.Rows)
+                    @foreach (var row in roster.Rows.OrderByDescending(r => r.Points))
                     {
                         var color = SubjectPoints.ColorOf(SubjectPoints.PercentOf(row.Points, roster.Subject.MaxPoints));
                         <tr>
@@ -60,6 +62,7 @@
                     }
                 </tbody>
             </table>
+            </div>
         }
     </div>
 }

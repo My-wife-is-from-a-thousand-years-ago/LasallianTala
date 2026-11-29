@@ -68,6 +68,12 @@ public class FileStorage
         return storedName;
     }
 
+    // Deletes a stored file. Safe to call with null or a name that no longer exists.
+    public void Delete(string? storedName)
+    {
+        if (storedName != null) File.Delete(GetPath(storedName));
+    }
+
     // Path.GetFileName strips any folder parts, so a bad value cannot escape the uploads folder.
     public string GetPath(string storedName) => Path.Combine(_folder, Path.GetFileName(storedName));
 

@@ -2,89 +2,163 @@
 @{
     ViewData["Title"] = "Handbook";
     string? query = ViewBag.Query;
+
+    // Anchor id for a section, for example "sec-7.8.2.3" or "sec-Appendix-D2". Tala's links point here too.
+    static string Anchor(string number) => "sec-" + number.Replace(' ', '-');
+
+    // Table of contents groups, following the handbook's own chapters.
+    static string GroupOf(string n) =>
+        n.StartsWith("Appendix") ? "Appendices"
+        : n.StartsWith("7.8.1") ? "Minor offenses"
+        : n.StartsWith("7.8.2") ? "Major offenses"
+        : n.StartsWith("7.9") ? "Sanctions"
+        : "General rules";
+
+    var groups = Model.GroupBy(s => GroupOf(s.Number)).ToList();
+    bool isAdmin = User.IsInRole(AppRoles.Admin);
 }
 
-<h1 class="h3">Handbook</h1>
-<p class="text-muted">Search for a rule. This finds matching sections, it is not an official ruling. For a written answer, use Ask Tala.</p>
+@if (isAdmin)
+{
+    <partial name="_ManageTabs" />
+}
 
-<form method="get" asp-action="Index" class="d-flex gap-2 mb-4">
-    <input id="handbook-q" name="q" value="@query" class="form-control" placeholder="Try: shouting in class" autocomplete="off" />
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h1 class="h3 mb-0">Handbook</h1>
+    @if (isAdmin)
+    {
+        <a class="btn btn-success" asp-action="Edit">Add section</a>
+    }
+</div>
+<p class="text-muted">Search for a rule, or jump to a section from the contents. This is not an official ruling. For a written answer, use Ask Tala.</p>
+
+@* Live search: results appear while you type (see the script below). *@
+<form id="handbook-search" method="get" asp-action="Index" class="d-flex gap-2 mb-4" data-url="@Url.Action("Search", "Handbook")">
+    <input id="handbook-q" type="search" name="q" value="@query" class="form-control" placeholder="Wondering if something's against the rules? Type it here" autocomplete="off" />
     <button class="btn btn-success">Search</button>
 </form>
 
-<div id="handbook-results">
-    @if (!string.IsNullOrWhiteSpace(query) && !Model.Any())
-    {
-        <p>No matching sections. Try different words.</p>
-    }
+@* Search results: copies of the matching sections, best match first. Hidden until you search. *@
+<div id="handbook-results" class="d-none"></div>
 
-    @foreach (var s in Model)
-    {
-        <div class="card shadow-sm mb-3">
-            <div class="card-body">
-                <h2 class="h6 card-title text-success">@s.Number - @s.Title</h2>
-                <p class="card-text mb-0">@s.Text</p>
+@* The whole handbook: contents on the left, sections on the right. Hidden while search results show. *@
+<div id="handbook-all" class="row g-4">
+    <div class="col-lg-4 col-xl-3">
+        <nav class="sticky-lg-top pt-lg-2" aria-label="Handbook contents">
+            <div class="accordion" id="toc">
+                @for (int i = 0; i < groups.Count; i++)
+                {
+                    var g = groups[i];
+                    <div class="accordion-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed py-2" type="button" data-bs-toggle="collapse" data-bs-target="#toc-@i" aria-expanded="false" aria-controls="toc-@i">
+                                @g.Key <span class="badge text-bg-light border ms-2">@g.Count()</span>
+                            </button>
+                        </h2>
+                        <div id="toc-@i" class="accordion-collapse collapse" data-bs-parent="#toc">
+                            <div class="list-group list-group-flush">
+                                @foreach (var s in g)
+                                {
+                                    <a class="list-group-item list-group-item-action small" href="#@Anchor(s.Number)">
+                                        <span class="text-success fw-semibold">@s.Number</span> @s.Title
+                                    </a>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
             </div>
-        </div>
-    }
+        </nav>
+    </div>
+
+    <div class="col-lg-8 col-xl-9">
+        @foreach (var g in groups)
+        {
+            <h2 class="h5 text-success mt-2 mb-3">@g.Key</h2>
+            foreach (var s in g)
+            {
+                <div id="@Anchor(s.Number)" class="card shadow-sm mb-3">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <h3 class="h6 card-title text-success">@s.Number - @s.Title</h3>
+                            @if (isAdmin)
+                            {
+                                <a class="btn btn-sm btn-outline-secondary" asp-action="Edit" asp-route-id="@s.Id">Edit</a>
+                            }
+                        </div>
+                        <p class="card-text mb-0" style="white-space: pre-line">@s.Text</p>
+                    </div>
+                </div>
+            }
+        }
+    </div>
 </div>
 
 @section Scripts {
     <script>
+        // ---------- Live search ----------
+        // Asks /Handbook/Search which sections match, then shows copies of those cards (best match first).
+        // Empty box = back to the whole handbook with its contents.
         (function () {
-            var input = document.getElementById("handbook-q");
-            var box = document.getElementById("handbook-results");
-            var url = '@Url.Action("Search", "Handbook")';
-            var timer = null;
-            var latest = 0; // ignore answers that arrive late, so old results never overwrite newer ones
+            const form = document.getElementById("handbook-search");
+            const input = document.getElementById("handbook-q");
+            const results = document.getElementById("handbook-results");
+            const all = document.getElementById("handbook-all");
+            let timer = null;
+            let latest = 0; // ignore answers that arrive late, so old results never overwrite newer ones
 
-            input.addEventListener("input", function () {
+            function showAll() {
+                results.classList.add("d-none");
+                all.classList.remove("d-none");
+            }
+
+            async function run() {
+                const q = input.value.trim();
+                if (q === "") return showAll();
+                if (q.length < 3) return; // search needs 3+ letters
+
+                const mine = ++latest;
+                const response = await fetch(form.dataset.url + "?q=" + encodeURIComponent(q));
+                if (!response.ok || mine !== latest) return;
+                const numbers = await response.json();
+
+                results.replaceChildren();
+                numbers.forEach(number => {
+                    const card = document.getElementById("sec-" + number.replace(/ /g, "-"));
+                    if (!card) return;
+                    const copy = card.cloneNode(true);
+                    copy.removeAttribute("id"); // ids must stay unique on the page
+                    results.appendChild(copy);
+                });
+                if (numbers.length === 0) {
+                    const none = document.createElement("p");
+                    none.textContent = "No matching sections. Try different words.";
+                    results.appendChild(none);
+                }
+                all.classList.add("d-none");
+                results.classList.remove("d-none");
+            }
+
+            input.addEventListener("input", () => {
                 clearTimeout(timer);
                 timer = setTimeout(run, 250); // wait until the person pauses typing
             });
-
-            async function run() {
-                var q = input.value.trim();
-                if (q.length > 0 && q.length < 3) return; // search needs 3+ letters
-
-                var mine = ++latest;
-                var res = await fetch(url + "?q=" + encodeURIComponent(q));
-                if (!res.ok || mine !== latest) return;
-                render(await res.json(), q);
-            }
-
-            // Builds the cards with textContent, so handbook text can never inject HTML.
-            function render(items, q) {
-                box.replaceChildren();
-
-                if (q && items.length === 0) {
-                    var none = document.createElement("p");
-                    none.textContent = "No matching sections. Try different words.";
-                    box.appendChild(none);
-                    return;
-                }
-
-                items.forEach(function (s) {
-                    var card = document.createElement("div");
-                    card.className = "card shadow-sm mb-3";
-
-                    var body = document.createElement("div");
-                    body.className = "card-body";
-
-                    var title = document.createElement("h2");
-                    title.className = "h6 card-title text-success";
-                    title.textContent = s.number + " - " + s.title;
-
-                    var text = document.createElement("p");
-                    text.className = "card-text mb-0";
-                    text.textContent = s.text;
-
-                    body.appendChild(title);
-                    body.appendChild(text);
-                    card.appendChild(body);
-                    box.appendChild(card);
-                });
-            }
+            form.addEventListener("submit", event => {
+                event.preventDefault(); // Search button = search now, without reloading the page
+                clearTimeout(timer);
+                run();
+            });
+            if (input.value.trim() !== "") run(); // arrived with ?q=...
         })();
+
+        // ---------- Section highlight ----------
+        // When you arrive from a link (contents or Tala), outline that section so it is easy to spot.
+        function highlightSection() {
+            document.querySelectorAll(".card.border-success").forEach(c => c.classList.remove("border-success", "border-2"));
+            const target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+            if (target) target.classList.add("border-success", "border-2");
+        }
+        window.addEventListener("hashchange", highlightSection);
+        highlightSection();
     </script>
 }

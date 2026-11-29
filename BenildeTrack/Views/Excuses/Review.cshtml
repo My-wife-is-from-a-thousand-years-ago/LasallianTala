@@ -9,7 +9,7 @@
     <div class="card-body">
         <dl class="row mb-0">
             <dt class="col-sm-3">Student</dt><dd class="col-sm-9">@Model.Student?.DisplayName</dd>
-            <dt class="col-sm-3">Subject</dt><dd class="col-sm-9">@Model.Subject?.Code - @Model.Subject?.Name</dd>
+            <dt class="col-sm-3">Subject</dt><dd class="col-sm-9">@Model.Subject?.Code</dd>
             <dt class="col-sm-3">Submitted</dt><dd class="col-sm-9">@Model.DateSubmitted.ToString("MMM d, yyyy")</dd>
             <dt class="col-sm-3">Reason</dt><dd class="col-sm-9">@Model.Reason</dd>
             <dt class="col-sm-3">Dates covered</dt>
@@ -30,7 +30,7 @@
         @if (Model.SignatureFileName != null)
         {
             <h2 class="h6 mt-4">Signature</h2>
-            <img class="border bg-white" alt="Student signature" src="@Url.Action("Signature", "Excuses", new { id = Model.Id })" />
+            <img class="img-fluid border bg-white" alt="Student signature" src="@Url.Action("Signature", "Excuses", new { id = Model.Id })" />
         }
     </div>
 </div>

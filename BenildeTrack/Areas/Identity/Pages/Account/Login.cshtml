@@ -1,0 +1,36 @@
+@page
+@model LoginModel
+@* Our own look for the built-in login page. The login logic itself still comes from ASP.NET Identity. *@
+@{
+    ViewData["Title"] = "Log in";
+}
+
+<h1 class="h2 fw-bold mb-1">Log in</h1>
+<p class="text-secondary mb-4">Use the email and password your admin gave you.</p>
+
+<form id="account" method="post">
+    <div asp-validation-summary="ModelOnly" class="text-danger small mb-2" role="alert"></div>
+
+    <div class="form-floating mb-3">
+        <input asp-for="Input.Email" class="form-control" autocomplete="username" aria-required="true" placeholder="name@example.com" />
+        <label asp-for="Input.Email">Email</label>
+        <span asp-validation-for="Input.Email" class="text-danger small"></span>
+    </div>
+    <div class="form-floating mb-3">
+        <input asp-for="Input.Password" class="form-control" autocomplete="current-password" aria-required="true" placeholder="Password" />
+        <label asp-for="Input.Password">Password</label>
+        <span asp-validation-for="Input.Password" class="text-danger small"></span>
+    </div>
+    <div class="form-check mb-4">
+        <input class="form-check-input" asp-for="Input.RememberMe" />
+        <label class="form-check-label" asp-for="Input.RememberMe">Keep me logged in</label>
+    </div>
+
+    <button id="login-submit" type="submit" class="btn btn-success btn-lg w-100">Log in</button>
+</form>
+
+<p class="text-secondary mt-4 mb-0">No account yet? Ask your school admin to create one.</p>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

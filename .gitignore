@@ -426,3 +426,9 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# Uploaded excuse pictures and signatures (can contain medical papers). Never commit them.
+BenildeTrack/App_Data/
+# SQLite temporary files (exist while the app is running).
+BenildeTrack/app.db-shm
+BenildeTrack/app.db-wal

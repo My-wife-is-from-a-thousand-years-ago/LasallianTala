@@ -25,6 +25,12 @@ public class AccountFormViewModel
     [DataType(DataType.Password)]
     public string? Password { get; set; }
 
+    // Must match Password (both may be empty when editing). [Compare] checks it on the server and in the browser.
+    [DataType(DataType.Password)]
+    [Compare(nameof(Password), ErrorMessage = "The passwords don't match.")]
+    [Display(Name = "Confirm password")]
+    public string? ConfirmPassword { get; set; }
+
     // Fills the course dropdown. Not part of the form.
     public List<Course> Courses { get; set; } = new();
 }

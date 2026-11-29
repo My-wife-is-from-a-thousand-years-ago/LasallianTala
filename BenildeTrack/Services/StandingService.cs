@@ -41,10 +41,13 @@ public class StandingService
             rows.Add(new SubjectPoints
             {
                 Subject = subject,
+                Records = mine.OrderByDescending(r => r.Date).ToList(),
                 Absences = counted.Count(r => r.Type == AttendanceType.Absent),
                 Lates = counted.Count(r => r.Type == AttendanceType.Late),
                 PendingReview = mine.Count(r => r.ExcuseDocument?.Status == ExcuseStatus.Pending),
-                Excusable = mine.Count(r => r.ExcuseDocument == null || r.ExcuseDocument.Status == ExcuseStatus.Rejected)
+                // No professor = nobody to review an excuse, so nothing can be excused yet.
+                Excusable = subject.ProfessorId == null ? 0
+                    : mine.Count(r => r.ExcuseDocument == null || r.ExcuseDocument.Status == ExcuseStatus.Rejected)
             });
         }
         return rows;

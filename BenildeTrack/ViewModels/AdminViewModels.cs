@@ -7,6 +7,9 @@ public class AccountRow
 {
     public ApplicationUser User { get; set; } = null!;
     public string Role { get; set; } = "";
+
+    // Professors only: the codes of the subjects they teach (shown in the Staff tab).
+    public List<string> SubjectCodes { get; set; } = new();
 }
 
 // Everything on the admin's "student records" page.

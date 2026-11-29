@@ -1,0 +1,14 @@
+@* The admin's one home for all data: the same tabs on top of every data page. *@
+@{
+    var current = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    string Tab(params string[] controllers) =>
+        "nav-link px-0" + (controllers.Contains(current) ? " active fw-semibold text-success" : " link-secondary");
+}
+@* Underline tabs wrap onto a second line on small phones instead of scrolling sideways. *@
+<ul class="nav nav-underline flex-wrap column-gap-4 row-gap-1 border-bottom mb-4">
+    <li class="nav-item"><a class="@(Tab("Dashboard", "Accounts", "Students"))" asp-controller="Dashboard" asp-action="Index">Accounts</a></li>
+    <li class="nav-item"><a class="@(Tab("Courses"))" asp-controller="Courses" asp-action="Index">Courses</a></li>
+    <li class="nav-item"><a class="@(Tab("Subjects"))" asp-controller="Subjects" asp-action="Index">Subjects</a></li>
+    <li class="nav-item"><a class="@(Tab("Requirements"))" asp-controller="Requirements" asp-action="Index">Requirements</a></li>
+    <li class="nav-item"><a class="@(Tab("Handbook"))" asp-controller="Handbook" asp-action="Index">Handbook</a></li>
+</ul>

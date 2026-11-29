@@ -1,63 +1,44 @@
-@model SubjectPickerViewModel
+@model List<Subject>
 @{
-    ViewData["Title"] = "My subjects";
+    ViewData["Title"] = "Subjects";
+    var studentCounts = (Dictionary<int, int>)ViewBag.StudentCounts;
 }
+<partial name="_ManageTabs" />
 
-<h1 class="h3 mb-4">My subjects</h1>
 
-@if (Model.Course == null)
-{
-    @* Step 1: choose the course (once). *@
-    <div class="card shadow-sm col-lg-6">
-        <div class="card-header bg-success text-white fw-semibold">Step 1: choose your course</div>
-        <div class="card-body">
-            @if (!Model.Courses.Any())
-            {
-                <p class="text-muted mb-0">No courses have been added yet. Ask an admin.</p>
-            }
-            else
-            {
-                <form method="post" asp-action="SetCourse">
-                    <select name="courseId" class="form-select mb-3" asp-items="@(new SelectList(Model.Courses, "Id", "Name"))"></select>
-                    <button class="btn btn-success">Continue</button>
-                </form>
-            }
-        </div>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">Subjects</h1>
+    <a class="btn btn-success" asp-action="Edit">Add subject</a>
+</div>
+<p class="text-muted">Each subject has one professor. Put students into subjects from their Records page (Accounts).</p>
+
+<input data-live-filter class="form-control mb-3" placeholder="Search by code, course or professor" autocomplete="off" />
+<p id="live-no-matches" class="text-muted" hidden>No matching subjects.</p>
+
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-striped align-middle mb-0 js-live-table">
+            <thead><tr><th>Code</th><th>Course</th><th>Professor</th><th>Limit</th><th>Students</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var s in Model)
+                {
+                    <tr>
+                        <td>@s.Code</td>
+                        <td>@s.Course?.Name</td>
+                        <td>@if (s.Professor != null) { @s.Professor.DisplayName } else { <span class="text-muted">Unassigned</span> }</td>
+                        <td>@s.MaxPoints pts</td>
+                        <td>@studentCounts.GetValueOrDefault(s.Id)</td>
+                        <td>
+                            <div class="d-flex justify-content-end gap-1">
+                                <a class="btn btn-sm btn-outline-secondary" asp-action="Edit" asp-route-id="@s.Id">Edit</a>
+                                <form method="post" asp-action="Delete" asp-route-id="@s.Id" onsubmit="return confirm('Delete this subject?');">
+                                    <button class="btn btn-sm btn-outline-danger">Delete</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
     </div>
-}
-else
-{
-    @* Step 2: tick the subjects you take. *@
-    <div class="card shadow-sm">
-        <div class="card-header bg-success text-white fw-semibold">Step 2: tick your subjects in @Model.Course.Name</div>
-
-        @if (!Model.Subjects.Any())
-        {
-            <div class="card-body text-muted">This course has no subjects yet. Ask an admin to add them.</div>
-        }
-        else
-        {
-            <form method="post" asp-action="Save">
-                <table class="table table-striped align-middle mb-0">
-                    <thead><tr><th></th><th>Code</th><th>Subject</th><th>Professor</th><th>Dropout limit</th></tr></thead>
-                    <tbody>
-                        @foreach (var s in Model.Subjects)
-                        {
-                            <tr>
-                                <td><input class="form-check-input" type="checkbox" name="subjectIds" value="@s.Id" @(Model.EnrolledIds.Contains(s.Id) ? "checked" : "") /></td>
-                                <td>@s.Code</td>
-                                <td>@s.Name</td>
-                                <td>@s.Professor?.DisplayName</td>
-                                <td>@s.MaxPoints pts</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-                <div class="card-body">
-                    <button class="btn btn-success">Save subjects</button>
-                    <a class="btn btn-link link-success" asp-controller="Dashboard" asp-action="Index">Cancel</a>
-                </div>
-            </form>
-        }
-    </div>
-}
+</div>

@@ -9,10 +9,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BenildeTrack.Controllers;
 
-// One URL, three dashboards: the logged-in role decides which view is shown.
-//   Student   -> their own records
-//   Professor -> their students' records
-//   Admin     -> account management
+// One URL, three dashboards: the logged-in role decides which view is shown. It is the app's home page.
+//   Student   -> "My standing": am I at risk, why, and what can I do
+//   Professor -> spot at-risk students and review excuses
+//   Admin     -> manage accounts (other data has its own pages in the Manage menu)
 [Authorize]
 public class DashboardController : Controller
 {
@@ -38,24 +38,13 @@ public class DashboardController : Controller
 
     public async Task<IActionResult> Index()
     {
-        // Someone who just registered has no role yet. Make them a Student (the safest role),
-        // then refresh their login cookie so the new role takes effect.
-        if (!User.IsInRole(AppRoles.Student) && !User.IsInRole(AppRoles.Professor) && !User.IsInRole(AppRoles.Admin))
-        {
-            var newUser = await _userManager.GetUserAsync(User);
-            if (newUser == null) return Challenge();
-
-            var result = await _userManager.AddToRoleAsync(newUser, AppRoles.Student);
-            if (!result.Succeeded) return StatusCode(500, "Could not assign a role to this account.");
-
-            await _signInManager.RefreshSignInAsync(newUser);
-            return RedirectToAction(nameof(Index));
-        }
-
         var userId = _userManager.GetUserId(User)!;
 
         if (User.IsInRole(AppRoles.Admin))
+        {
+            ViewBag.UnreviewedExcuses = await _excuses.GetPendingWithoutProfessorAsync();
             return View("Admin", await BuildAccountRowsAsync());
+        }
 
         if (User.IsInRole(AppRoles.Professor))
         {
@@ -67,22 +56,21 @@ public class DashboardController : Controller
             return View("Professor", professorModel);
         }
 
-        // FIX: sign out deleted accounts instead of crashing
-        var student = await _db.Users.Include(u => u.Course).FirstOrDefaultAsync(u => u.Id == userId);
+        // Sign out accounts that were deleted while logged in, instead of crashing.
+        var student = await _db.Users.Include(u => u.StudentProfile).ThenInclude(p => p!.Course).FirstOrDefaultAsync(u => u.Id == userId);
         if (student == null)
-    {
-        await _signInManager.SignOutAsync();
-        return RedirectToAction("Index", "Home");
-    }
+        {
+            await _signInManager.SignOutAsync();
+            return RedirectToAction(nameof(Index));
+        }
         var studentModel = new DashboardViewModel
         {
-            HasCourse = student.CourseId != null,
-            CourseName = student.Course?.Name ?? "",
+            CourseName = student.StudentProfile?.Course?.Name ?? "",
             Subjects = await _standing.GetSubjectPointsAsync(userId),
-            RecentExcuses = await _excuses.GetForStudentAsync(userId, 5),
-            OpenViolations = (await _standing.GetOpenViolationsAsync(userId)).Count,
-            MissingClearances = (await _standing.GetMissingAsync(userId, RequirementKind.Clearance)).Count,
-            MissingObjectives = (await _standing.GetMissingAsync(userId, RequirementKind.Objective)).Count
+            RecentExcuses = await _excuses.GetForStudentAsync(userId),
+            Violations = await _standing.GetOpenViolationsAsync(userId),
+            MissingClearances = await _standing.GetMissingAsync(userId, RequirementKind.Clearance),
+            MissingObjectives = await _standing.GetMissingAsync(userId, RequirementKind.Objective)
         };
         return View("Student", studentModel);
     }
@@ -90,7 +78,7 @@ public class DashboardController : Controller
     // The admin's account list: every user with their role.
     private async Task<List<AccountRow>> BuildAccountRowsAsync()
     {
-        var users = await _db.Users.Include(u => u.Course).OrderBy(u => u.Email).ToListAsync();
+        var users = await _db.Users.Include(u => u.StudentProfile).ThenInclude(p => p!.Course).OrderBy(u => u.Email).ToListAsync();
 
         var userRoles = await (
             from ur in _db.UserRoles
@@ -99,8 +87,21 @@ public class DashboardController : Controller
         ).ToListAsync();
         var roleByUser = userRoles.GroupBy(x => x.UserId).ToDictionary(g => g.Key, g => g.First().RoleName ?? "");
 
+        // Which subjects each professor teaches, in one query.
+        var taught = await _db.Subjects
+            .Where(s => s.ProfessorId != null)
+            .Select(s => new { s.ProfessorId, s.Code })
+            .ToListAsync();
+        var codesByProfessor = taught.GroupBy(t => t.ProfessorId!)
+            .ToDictionary(g => g.Key, g => g.Select(t => t.Code).OrderBy(c => c).ToList());
+
         return users
-            .Select(u => new AccountRow { User = u, Role = roleByUser.GetValueOrDefault(u.Id, "") })
+            .Select(u => new AccountRow
+            {
+                User = u,
+                Role = roleByUser.GetValueOrDefault(u.Id, ""),
+                SubjectCodes = codesByProfessor.GetValueOrDefault(u.Id) ?? new List<string>()
+            })
             .ToList();
     }
 }

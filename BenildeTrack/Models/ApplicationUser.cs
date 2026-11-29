@@ -7,9 +7,8 @@ public class ApplicationUser : IdentityUser
 {
     public string FullName { get; set; } = "";
 
-    // A student's degree program (for example BSIS). Empty for professors, admins, and new students.
-    public int? CourseId { get; set; }
-    public Course? Course { get; set; }
+    // Students only: their course lives in StudentProfiles. Null for professors and admins.
+    public StudentProfile? StudentProfile { get; set; }
 
     // Shown in the UI. Falls back to the email until the person fills in their name.
     public string DisplayName => string.IsNullOrWhiteSpace(FullName) ? (UserName ?? "") : FullName;

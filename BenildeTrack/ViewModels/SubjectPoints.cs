@@ -11,6 +11,9 @@ public class SubjectPoints
 
     // Records waiting for a professor's decision, and records that could still get an excuse.
     public int PendingReview { get; set; }
+
+    // Every absence and late in this subject (shown when the student expands the subject), newest first.
+    public List<AttendanceRecord> Records { get; set; } = new();
     public int Excusable { get; set; }
 
     public int Points => Absences * AttendanceRecord.AbsentPoints + Lates * AttendanceRecord.LatePoints;

@@ -6,7 +6,6 @@ public class Subject
 {
     public int Id { get; set; }
     public string Code { get; set; } = "";
-    public string Name { get; set; } = "";
 
     // Dropout limit in points: 9 or 18, depending on the subject.
     public int MaxPoints { get; set; } = 9;
@@ -14,6 +13,7 @@ public class Subject
     public int CourseId { get; set; }
     public Course? Course { get; set; }
 
-    public string ProfessorId { get; set; } = "";
+    // Optional: a subject stays on record (with its attendance history) when its professor leaves or is not assigned yet.
+    public string? ProfessorId { get; set; }
     public ApplicationUser? Professor { get; set; }
 }

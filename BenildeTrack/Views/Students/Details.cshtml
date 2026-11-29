@@ -2,10 +2,22 @@
 @{
     ViewData["Title"] = "Student records";
     var id = Model.Student.Id;
+
+    // Subjects the admin can add: majors of the student's course, plus minors (open to every course).
+    var subjectOptions = new SelectList(
+        Model.NotEnrolled.Select(s => new
+        {
+            s.Id,
+            Text = s.Code,
+            Group = s.Course?.Code == Course.MinorCode ? "Minor subjects (all courses)" : "Major subjects"
+        }),
+        "Id", "Text", null, "Group");
 }
+<partial name="_ManageTabs" />
+
 
 <h1 class="h3">@Model.Student.DisplayName</h1>
-<p class="text-muted">@Model.Student.Email @(Model.Student.Course != null ? "- " + Model.Student.Course.Code : "")</p>
+<p class="text-muted">@Model.Student.Email @(Model.Student.StudentProfile?.Course != null ? "- " + Model.Student.StudentProfile.Course.Code : "")</p>
 
 @* ---------- Subjects ---------- *@
 <div class="card shadow-sm mb-4">
@@ -13,17 +25,35 @@
     <div class="card-body">
         @if (Model.Enrolled.Any())
         {
-            <p>@string.Join(", ", Model.Enrolled.Select(s => s.Code))</p>
+            <ul class="list-group mb-3">
+                @foreach (var subject in Model.Enrolled)
+                {
+                    <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                        <span>@subject.Code</span>
+                        <form method="post" asp-action="Unenroll" asp-route-id="@id"
+                              onsubmit="return confirm('Remove the student from this subject? Their attendance records are kept.');">
+                            <input type="hidden" name="subjectId" value="@subject.Id" />
+                            <button class="btn btn-sm btn-outline-danger">Remove</button>
+                        </form>
+                    </li>
+                }
+            </ul>
         }
         else
         {
             <p class="text-muted">Not enrolled in any subject.</p>
         }
 
+        @if (Model.Student.StudentProfile == null)
+        {
+            <p class="small text-muted">This student has no course yet, so only minor subjects are listed. Set the course with Edit on the Accounts page.</p>
+        }
+
         @if (Model.NotEnrolled.Any())
         {
             <form method="post" asp-action="Enroll" asp-route-id="@id" class="d-flex gap-2">
-                <select name="subjectId" class="form-select" asp-items="@(new SelectList(Model.NotEnrolled, "Id", "Code"))"></select>
+                @* Grouped so the admin can tell majors (this student's course) from minors (open to all courses). *@
+                <select name="subjectId" class="form-select" aria-label="Subject to add" asp-items="subjectOptions"></select>
                 <button class="btn btn-success">Enroll</button>
             </form>
         }
@@ -35,6 +65,7 @@
     <div class="card-header bg-success text-white fw-semibold">Violations</div>
     @if (Model.Violations.Any())
     {
+        <div class="table-responsive">
         <table class="table table-striped align-middle mb-0">
             <thead><tr><th>Date</th><th>Violation</th><th>Details</th><th>Status</th><th></th></tr></thead>
             <tbody>
@@ -58,6 +89,7 @@
                 }
             </tbody>
         </table>
+        </div>
     }
     <div class="card-body">
         <form method="post" asp-action="AddViolation" asp-route-id="@id" class="row g-2">
@@ -71,6 +103,7 @@
 @* ---------- Objectives and clearances ---------- *@
 <div class="card shadow-sm mb-4">
     <div class="card-header bg-success text-white fw-semibold">Objectives and clearances</div>
+    <div class="table-responsive">
     <table class="table table-striped align-middle mb-0">
         <thead><tr><th>Type</th><th>Name</th><th>Guide</th><th>Status</th><th></th></tr></thead>
         <tbody>
@@ -98,6 +131,7 @@
             }
         </tbody>
     </table>
+    </div>
 </div>
 
 <a class="link-success" asp-controller="Dashboard" asp-action="Index">Back to accounts</a>
