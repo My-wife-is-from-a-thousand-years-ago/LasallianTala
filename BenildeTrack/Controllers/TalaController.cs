@@ -41,4 +41,24 @@ public class TalaController : Controller
         var reply = await _tala.AskAsync(userId, User.IsInRole(AppRoles.Student), request.Question);
         return Json(reply);
     }
+
+    // Photo questions. The picture stays in memory for this request only: never saved to disk or the database.
+    // Everyone gets advice only; nothing is recorded as a violation.
+    [HttpPost]
+    [EnableRateLimiting("tala-image")] // 5 photos per minute per user (see Program.cs)
+    [RequestSizeLimit(3_500_000)]
+    public async Task<IActionResult> AskImage([FromBody] TalaImageRequest? request)
+    {
+        if (request == null || (request.Question ?? "").Length > 300) return BadRequest();
+
+        var jpeg = ImagePayload.TryDecode(request.ImageBase64, out var error);
+        if (jpeg == null) return BadRequest(new { error });
+
+        var question = string.IsNullOrWhiteSpace(request.Question)
+            ? "Does this photo show anything that may break school rules?"
+            : request.Question.Trim();
+
+        var reply = await _tala.AskWithImageAsync(question, jpeg);
+        return Json(reply);
+    }
 }

@@ -15,12 +15,28 @@
 
         @* Stays at the bottom of the screen while the chat grows. *@
         <form id="ask-form" class="position-sticky bottom-0 bg-light py-3 mt-auto"
-              data-url="@Url.Action("Ask", "Tala")" data-handbook="@Url.Action("Index", "Handbook")">
+              data-url="@Url.Action("Ask", "Tala")" data-image-url="@Url.Action("AskImage", "Tala")"
+              data-handbook="@Url.Action("Index", "Handbook")">
             @Html.AntiForgeryToken()
+
+            @* Shown only after a photo is picked. The photo stays in this page until it is sent; the server never saves it. *@
+            <div id="photo-preview" class="d-none mb-2">
+                <div class="d-flex align-items-center gap-2">
+                    <img id="photo-thumb" alt="Selected photo" height="56" class="rounded border" />
+                    <button type="button" id="photo-remove" class="btn btn-sm btn-outline-secondary">Remove photo</button>
+                </div>
+            </div>
+            <div id="photo-error" class="text-danger small mb-2 d-none" role="alert"></div>
+
             <div class="input-group input-group-lg">
+                <input id="photo-input" type="file" accept="image/jpeg,image/png,image/webp" class="d-none" />
+                <button type="button" id="photo-button" class="btn btn-outline-success" aria-label="Attach a photo">Photo</button>
                 <input id="question" type="text" class="form-control" maxlength="300" autocomplete="off" value="@ViewBag.Question"
                        placeholder="What's up? Ask me about a rule or your absences" />
                 <button type="submit" class="btn btn-success">Send</button>
+            </div>
+            <div class="form-text">
+                Photos are sent to Google Gemini for analysis and are not saved by this app. Only upload photos of people who agree to it.
             </div>
         </form>
 

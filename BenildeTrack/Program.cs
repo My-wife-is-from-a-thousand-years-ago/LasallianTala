@@ -77,6 +77,10 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("tala", context => RateLimitPartition.GetFixedWindowLimiter(
         context.User.Identity?.Name ?? "anonymous",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+    // Photos are heavier (more quota, more data sent to Google), so they get a tighter limit: 5 per minute per user.
+    options.AddPolicy("tala-image", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.Identity?.Name ?? "anonymous",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
     options.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
