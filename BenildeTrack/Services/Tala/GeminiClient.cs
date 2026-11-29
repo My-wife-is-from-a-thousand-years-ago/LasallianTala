@@ -19,16 +19,43 @@ public class GeminiClient
         _logger = logger;
     }
 
-    public async Task<string?> AskAsync(string systemPrompt, string userPrompt)
+    public Task<string?> AskAsync(string systemPrompt, string userPrompt)
     {
-        if (_apiKey == "") return null;
-
-        var url = $"https://generativelanguage.googleapis.com/v1beta/models/{_model}:generateContent";
         var body = new
         {
             systemInstruction = new { parts = new[] { new { text = systemPrompt } } },
             contents = new[] { new { role = "user", parts = new[] { new { text = userPrompt } } } }
         };
+        return SendAsync(body);
+    }
+
+    // Same as AskAsync, plus one JPEG picture. The picture is sent from memory and never stored by this app.
+    public Task<string?> AskWithImageAsync(string systemPrompt, string userPrompt, byte[] jpeg)
+    {
+        var body = new
+        {
+            systemInstruction = new { parts = new[] { new { text = systemPrompt } } },
+            contents = new[]
+            {
+                new
+                {
+                    role = "user",
+                    parts = new object[]
+                    {
+                        new { text = userPrompt },
+                        new { inlineData = new { mimeType = "image/jpeg", data = Convert.ToBase64String(jpeg) } }
+                    }
+                }
+            }
+        };
+        return SendAsync(body);
+    }
+
+    private async Task<string?> SendAsync(object body)
+    {
+        if (_apiKey == "") return null;
+
+        var url = $"https://generativelanguage.googleapis.com/v1beta/models/{_model}:generateContent";
 
         try
         {
@@ -42,6 +69,7 @@ public class GeminiClient
             if (!response.IsSuccessStatusCode)
             {
                 // 400/403 = bad key, 404 = wrong model name, 429 = quota used up.
+                // Only the start of Google's error text is logged. The request (and any picture in it) is never logged.
                 var errorBody = await response.Content.ReadAsStringAsync();
                 _logger.LogWarning("Gemini returned HTTP {Status}: {Body}", (int)response.StatusCode,
                     errorBody.Length > 400 ? errorBody[..400] : errorBody);
@@ -49,6 +77,7 @@ public class GeminiClient
             }
 
             // The answer can come in several "parts", so join all the text parts.
+            // A picture Gemini refuses to look at comes back with no candidates; the exception below turns that into null.
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             var parts = json.RootElement.GetProperty("candidates")[0].GetProperty("content").GetProperty("parts");
             var text = new StringBuilder();
